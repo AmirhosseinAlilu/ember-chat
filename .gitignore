@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+backend/node_modules/
+backend/vendor/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# Build & Cache Artifacts
+dist/
+build/
+coverage/
+frontend/dist/
+frontend/build/
+frontend/coverage/
+backend/public/build/
+backend/public/hot
+backend/public/storage
+backend/bootstrap/cache/*.php
+!backend/bootstrap/cache/.gitignore
+
+# Database & Logs
+*.sqlite
+*.sqlite*
+*.log
+backend/database/*.sqlite*
+backend/storage/logs/*
+!backend/storage/logs/.gitignore
+backend/storage/app/private/*
+!backend/storage/app/private/.gitignore
+backend/storage/*.key
+
+# Testing & IDE
+.phpunit.cache/
+.phpunit.result.cache
+backend/.phpunit.cache/
+backend/.phpunit.result.cache
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.cursor/
+.codex/
+.zed/
