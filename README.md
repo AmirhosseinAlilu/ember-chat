@@ -36,14 +36,16 @@ Designed around zero-flicker **Optimistic UI**, real-time **Presence channels & 
 - `GET /api/conversations/{conversation}/messages` uses Laravel `cursorPaginate()` backed by composite B-Tree indexes on `(conversation_id, id)` and `(conversation_id, created_at)`.
 - Eliminates deep-offset SQL degradation on large message tables and integrates with top-scroll viewport loading in `ChatWindow.tsx`.
 
-### 5. Authentication, 422 Validation Mapping & Profile Customization
-- Unified Sanctum authentication gateway (`AuthPage.tsx`) supporting Sign In, Create Account with a 4-bar live password strength meter, Forgot Password modal, and **1-Click Demo Access** (`?autostart=1` also supported).
+### 5. Authentication, Email Verification, Password Reset & Profile Customization
+- Unified Sanctum authentication gateway (`AuthPage.tsx`) supporting Sign In, Create Account with a 4-bar live password strength meter, Forgot Password modal, `/reset-password` token completion flow, and signed email verification (`GET /api/email/verify/{id}/{hash}`, `POST /api/email/verification-notification`).
+- Demo evaluation shortcuts (`?autostart=1`) are strictly gated to development builds or explicit `VITE_ENABLE_DEMO_MODE="true"` opt-in and never issue real Sanctum tokens.
 - Direct mapping of Laravel `422 Unprocessable Entity` payloads (`{ message, errors: Record<string, string[]> }`) to inline field callouts, plus an interactive **Laravel 422 Error Simulator** toggle.
 - Live profile customization (`ProfileSettingsModal.tsx`) updates `--color-user-accent` and generates dynamic inline SVG avatars in real time across chat bubbles and rings.
 
-### 6. RBAC Channel Management & Rich Messaging
-- **Group Administration (`GroupSettingsModal.tsx`, `GroupController.php`):** Role-based access control (`admin` vs `member`), live role simulator toggle, member promotion/demotion, directory search invites (`AddMemberModal.tsx`), member removal, and Danger Zone leave/delete workflows.
-- **Rich Message Stream:** Reply-to quoting with smooth scroll-to-target, emoji reaction picker & aggregated reaction pills, inline syntax-formatted code snippets, SVG/image lightbox preview, file attachments, and voice note recording simulation.
+### 6. RBAC Channel Management, Encrypted Backups & Hardened Media Delivery
+- **Server-Enforced RBAC & Policies (`ConversationPolicy`, `MessagePolicy`, `GroupController`):** Strict server authorization for conversation membership, reply-to IDOR checks, creator/admin promotion/demotion/removal, and live directory invites (`AddMemberModal.tsx`).
+- **Private Attachment Streaming (`AttachmentController`, `AuthenticatedMedia.tsx`):** Uploaded files (allowlisted images/PDF/text/audio, max 5 MB) are stored on Laravel's private disk (`storage/app/private`) and served only through Sanctum-authenticated downloads (`GET /api/attachments/{attachment}/download`).
+- **Security Headers, Rate Limiting & Monitoring:** `SecurityHeadersMiddleware`, route-level rate limiters (`auth`, `api`, `messages`), structured `security` daily audit logging (`SecurityLogger`), scheduled encrypted database backups (`php artisan app:backup-db --disk=s3 --encrypt`), and production Nginx TLS/CSP proxy config (`deploy/nginx/emberchat.conf`).
 
 ---
 
@@ -53,27 +55,32 @@ Designed around zero-flicker **Optimistic UI**, real-time **Presence channels & 
 .
 ├── backend/                     # Laravel 13 + Reverb + Sanctum API
 │   ├── app/
+│   │   ├── Console/Commands/    # BackupDatabaseCommand (gzip + APP_KEY encryption)
 │   │   ├── Events/              # MessageSent & MessageRead (ShouldBroadcastNow)
 │   │   ├── Http/
-│   │   │   ├── Controllers/Api/ # Auth, Profile, Conversation, Message, Group
-│   │   │   └── Resources/       # Exact TypeScript-aligned JSON serializers
-│   │   └── Models/              # User, Conversation, Message, Attachment, Reaction
-│   ├── config/cors.php          # Configured for localhost:3000 & localhost:5173
+│   │   │   ├── Controllers/Api/ # Auth, Profile, Conversation, Message, Attachment, Group, PasswordReset, EmailVerification
+│   │   │   ├── Middleware/      # SecurityHeadersMiddleware (CSP, XFO, nosniff)
+│   │   │   └── Resources/       # Exact TypeScript-aligned JSON serializers (PII-scoped)
+│   │   ├── Models/              # User, Conversation, Message, MessageAttachment, MessageReaction
+│   │   ├── Policies/            # ConversationPolicy & MessagePolicy
+│   │   └── Services/            # SecurityLogger
+│   ├── config/                  # CORS, Reverb origin/rate limits, Sanctum, filesystems backup_disk
 │   ├── database/
-│   │   ├── migrations/          # Indexed schema for chats, pivots, media & reactions
+│   │   ├── migrations/          # Indexed schema for chats, pivots, private media & reactions
 │   │   └── seeders/             # Realistic engineering team conversations & media
-│   ├── routes/
-│   │   ├── api.php              # Sanctum-protected REST & broadcasting routes
-│   │   └── channels.php         # Presence channel authorization callbacks
-│   └── tests/Feature/           # 7 comprehensive PHPUnit feature test suites
+│   ├── routes/                  # Rate-limited Sanctum API routes, Reverb channels, backup schedule
+│   └── tests/Feature/           # 8 PHPUnit feature test suites (including SecurityHardeningTest)
+├── deploy/
+│   ├── nginx/emberchat.conf     # Production TLS 1.2/1.3, HSTS, CSP, Reverb WS & rate limits
+│   └── SECURITY.md              # Host, MySQL least-privilege, S3 & firewall checklist
 └── frontend/                    # React 19 + TypeScript + Tailwind CSS v4 SPA
     ├── src/
-    │   ├── components/          # Modular auth, chat, sidebar, settings & HUD UI
-    │   ├── data/                # Standalone demo dataset matching seeded DB
+    │   ├── components/          # Auth, chat, AuthenticatedMedia, sidebar, settings & HUD UI
+    │   ├── data/                # Standalone demo dataset (offline evaluation mode)
     │   ├── hooks/               # useChatState, useChatRealtime, useUserProfile, useGroupManagement
-    │   ├── lib/echo.ts          # Laravel Echo + Sanctum authorizer configuration
+    │   ├── lib/                 # api.ts (Sanctum JSON/FormData/Blob client) & echo.ts
     │   ├── types/               # Strict TypeScript interfaces for API & Reverb
-    │   └── utils/               # Message grouping, telemetry math & form validators
+    │   └── utils/               # Message grouping, telemetry math, URL sanitization & validators
     └── package.json
 ```
 
@@ -140,25 +147,40 @@ The frontend works seamlessly both **standalone** (with built-in real-time bot/W
 
 | Method | Endpoint | Purpose |
 | :--- | :--- | :--- |
-| `POST` | `/api/register` | Register account & issue Sanctum Bearer token |
+| `POST` | `/api/register` | Register account, dispatch verification mail & issue Sanctum token |
 | `POST` | `/api/login` | Authenticate & issue Sanctum Bearer token |
+| `POST` | `/api/forgot-password` | Request password reset email link |
+| `POST` | `/api/reset-password` | Complete password reset using signed token |
+| `GET` | `/api/email/verify/{id}/{hash}` | Verify account email via signed URL (`verification.verify`) |
+| `POST` | `/api/email/verification-notification` | Re-send verification email for authenticated user |
 | `POST` | `/api/logout` | Revoke active Sanctum token & set offline |
 | `GET` | `/api/user` | Fetch authenticated user profile |
 | `GET` | `/api/users` | Search organization member directory |
 | `PUT` | `/api/user/profile` | Update name, bio, accent color & preferences |
-| `PUT` | `/api/user/password` | Update password with `current_password` verification |
+| `PUT` | `/api/user/password` | Update password with `current_password` verification & revoke tokens |
 | `GET` | `/api/conversations` | Eager-loaded conversation list with unread counts |
 | `POST` | `/api/conversations` | Start direct chat or create group channel |
 | `PATCH` | `/api/conversations/{id}/pin` | Toggle pinned conversation state |
 | `PATCH` | `/api/conversations/{id}/archive` | Toggle archived conversation state |
 | `GET` | `/api/conversations/{id}/messages` | Cursor-paginated messages (`cursorPaginate`) |
-| `POST` | `/api/conversations/{id}/messages` | Persist message, attach media & broadcast `.MessageSent` |
+| `POST` | `/api/conversations/{id}/messages` | Persist message & broadcast `.MessageSent` |
+| `POST` | `/api/conversations/{id}/attachments` | Upload allowlisted file (max 5 MB) to private disk & broadcast |
+| `GET` | `/api/attachments/{attachment}/download` | Authorize participant & stream private attachment |
 | `POST` | `/api/conversations/{id}/read` | Mark thread read & broadcast `.MessageRead` |
 | `POST` | `/api/messages/{id}/reactions` | Toggle emoji reaction on message |
 | `GET` / `PUT` | `/api/groups/{id}` | Inspect or update group metadata & avatar |
 | `POST` | `/api/groups/{id}/members` | Add organization members to channel |
 | `PATCH` / `DELETE` | `/api/groups/{id}/members/{member}` | Update member role (`admin`/`member`) or remove |
+| `DELETE` | `/api/groups/{id}/leave` | Leave group conversation |
+| `DELETE` | `/api/groups/{id}` | Delete group (creator/admin authorized) |
 | `POST` | `/api/broadcasting/auth` | Authorize `presence-chat.{id}` Reverb channels |
+
+---
+
+## Security & Production Deployment
+
+- See [`deploy/nginx/emberchat.conf`](deploy/nginx/emberchat.conf) for production Nginx TLS 1.2/1.3, HSTS, strict Content-Security-Policy, edge rate limits, and Laravel Reverb WebSocket proxying.
+- See [`deploy/SECURITY.md`](deploy/SECURITY.md) for the pre-deploy checklist covering secret rotation, MySQL least-privilege accounts (`ember_app`), encrypted S3 backups (`php artisan app:backup-db --disk=s3 --encrypt`), and firewall rules.
 
 ---
 
