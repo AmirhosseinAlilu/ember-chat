@@ -1,5 +1,6 @@
 # EmberChat — Enterprise Real-Time Messaging Platform
 
+[![Full-Stack CI](https://github.com/AmirhosseinAlilu/ember-chat/actions/workflows/ci.yml/badge.svg)](https://github.com/AmirhosseinAlilu/ember-chat/actions/workflows/ci.yml)
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=000)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
@@ -7,10 +8,27 @@
 [![Laravel](https://img.shields.io/badge/Laravel-13%20API-FF2D20?style=flat-square&logo=laravel&logoColor=white)](https://laravel.com)
 [![Laravel Reverb](https://img.shields.io/badge/Laravel%20Reverb-WebSockets-F97316?style=flat-square&logo=laravel&logoColor=white)](https://reverb.laravel.com)
 [![Sanctum](https://img.shields.io/badge/Laravel%20Sanctum-Auth-10B981?style=flat-square)](https://laravel.com/docs/sanctum)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
 
 A full-stack portfolio monorepo implementing an **enterprise real-time team messaging platform** built with **React 19 + TypeScript + Tailwind CSS v4** (`./frontend`) and a **PHP 8.4 + Laravel 13 + Laravel Reverb + Laravel Sanctum** API (`./backend`).
 
 Designed around zero-flicker **Optimistic UI**, real-time **Presence channels & typing whispers**, **ELOQUENT N+1 elimination**, **cursor-based history pagination**, and **RBAC group administration**.
+
+---
+
+## Business Value
+
+- **Instant Team Collaboration:** Zero-flicker Optimistic UI with WebSocket `tempId` reconciliation, live presence tracking, and DB-free typing indicators.
+- **Scales With Conversation History:** Cursor pagination + composite SQL indexes prevent slowdown as channels accumulate tens of thousands of messages.
+- **Enterprise Privacy & Access Control:** Private attachment streaming via Sanctum, creator/admin RBAC enforcement, daily security audit logs, and encrypted offsite backups.
+
+---
+
+## Screenshots
+
+| Sanctum Auth Gateway | Real-Time Chat Workspace | Reverb, Redis & SQL Telemetry HUD |
+| :---: | :---: | :---: |
+| ![Auth Gateway](docs/screenshots/auth-gateway.png) | ![Chat Workspace](docs/screenshots/chat-workspace.png) | ![Telemetry HUD](docs/screenshots/telemetry-hud.png) |
 
 ---
 
@@ -202,7 +220,7 @@ npm run build
 
 ---
 
-## Author
+## Author & License
 
-**Amirhossein Aliloo** — Full-Stack Engineer & Realtime Systems Architect
-GitHub: [@AmirhosseinAlilu](https://github.com/AmirhosseinAlilu)
+**Amirhossein Alilu** — Full-Stack Engineer & Realtime Systems Architect ([GitHub](https://github.com/AmirhosseinAlilu))  
+Licensed under the [MIT License](LICENSE).
